@@ -271,3 +271,178 @@ export function mountSavePrompt(
 
   return { remove: animatedRemove };
 }
+
+const INLINE_CSS = `
+  :host {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  @keyframes ea-banner-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 20px;
+    background: #fff;
+    border-top: 3px solid #7c3aed;
+    border-bottom: 1px solid #e9e5fe;
+    box-shadow: 0 2px 6px rgba(124,58,237,0.08);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    animation: ea-banner-in 0.25s ease-out forwards;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #7c3aed;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .sep { color: #d1d5db; flex-shrink: 0; }
+  .info {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+  .company {
+    font-size: 13px;
+    font-weight: 600;
+    color: #111;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .role {
+    font-size: 12px;
+    color: #666;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .save-btn {
+    flex-shrink: 0;
+    background: #7c3aed;
+    color: #fff;
+    border: none;
+    border-radius: 20px;
+    padding: 6px 18px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .save-btn:hover:not(:disabled) { background: #5b21b6; }
+  .save-btn:active:not(:disabled) { transform: scale(0.97); }
+  .save-btn:disabled { background: #c4b5fd; cursor: default; }
+  .dismiss {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: #9ca3af;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 5px;
+    border-radius: 5px;
+    transition: background 0.12s, color 0.12s;
+  }
+  .dismiss:hover { background: #f3f0ff; color: #333; }
+`;
+
+/**
+ * Inject a compact sticky save banner inside the LinkedIn Easy Apply modal.
+ * The banner stays visible as the user scrolls through the multi-step form.
+ */
+export function mountInlinePrompt(
+  modal: Element,
+  job: ExtractedJob,
+  onSave: () => void,
+  onDismiss: () => void,
+): SavePromptHandle {
+  const CONTENT_SELECTORS = [
+    '.artdeco-modal__content',
+    '.jobs-easy-apply-modal__content',
+    '[class*="modal__content"]',
+    '[class*="modal-body"]',
+  ];
+
+  const contentArea: Element =
+    CONTENT_SELECTORS.reduce<Element | null>(
+      (found, sel) => found ?? modal.querySelector(sel),
+      null,
+    ) ?? modal;
+
+  const host = document.createElement('div');
+  host.setAttribute('data-easyapply', 'inline');
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  const style = document.createElement('style');
+  style.textContent = INLINE_CSS;
+  shadow.appendChild(style);
+
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  badge.textContent = 'EasyApply';
+
+  const sep = document.createElement('span');
+  sep.className = 'sep';
+  sep.textContent = '·';
+
+  const info = document.createElement('div');
+  info.className = 'info';
+
+  const companyEl = document.createElement('span');
+  companyEl.className = 'company';
+  companyEl.textContent = job.company || 'Unknown company';
+
+  if (job.role) {
+    const roleEl = document.createElement('span');
+    roleEl.className = 'role';
+    roleEl.textContent = `— ${job.role}`;
+    info.appendChild(companyEl);
+    info.appendChild(roleEl);
+  } else {
+    info.appendChild(companyEl);
+  }
+
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'save-btn';
+  saveBtn.textContent = 'Save Application';
+  saveBtn.addEventListener('click', () => {
+    saveBtn.textContent = 'Saved ✓';
+    saveBtn.disabled = true;
+    onSave();
+    setTimeout(() => { if (host.isConnected) host.remove(); }, 2000);
+  });
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.className = 'dismiss';
+  dismissBtn.textContent = '×';
+  dismissBtn.setAttribute('aria-label', 'Dismiss EasyApply prompt');
+  dismissBtn.addEventListener('click', () => { host.remove(); onDismiss(); });
+
+  bar.appendChild(badge);
+  bar.appendChild(sep);
+  bar.appendChild(info);
+  bar.appendChild(saveBtn);
+  bar.appendChild(dismissBtn);
+  shadow.appendChild(bar);
+
+  contentArea.insertBefore(host, contentArea.firstChild);
+
+  return { remove: () => { if (host.isConnected) host.remove(); } };
+}
