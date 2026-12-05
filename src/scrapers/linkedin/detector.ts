@@ -81,11 +81,13 @@ export function watchAnyApplyClick(jobId: string, callback: (jobId: string) => v
     if (!target) return;
     const raw = (target.getAttribute('aria-label') ?? target.textContent ?? '').trim();
     const label = raw.toLowerCase();
+    console.log('[EasyApply] click on button/link:', JSON.stringify(raw.slice(0, 80)));
     if (
       label.includes('apply') &&
       !label.includes('filter') &&
       !label.startsWith('applied')
     ) {
+      console.log('[EasyApply] Apply click matched — triggering save prompt');
       cleanup();
       callback(jobId);
     }
@@ -99,3 +101,19 @@ export function watchAnyApplyClick(jobId: string, callback: (jobId: string) => v
 
 /** Alias for watchAnyApplyClick for external-Apply-specific callers. */
 export const watchExternalApply = watchAnyApplyClick;
+
+const MODAL_SELECTORS = [
+  '.jobs-easy-apply-modal',
+  '[data-test-modal="true"]',
+  '.artdeco-modal[aria-modal="true"]',
+  'div[aria-modal="true"][role="dialog"]',
+] as const;
+
+/** Synchronously find a LinkedIn Easy Apply modal that is currently in the DOM. */
+export function findEasyApplyModal(): Element | null {
+  for (const sel of MODAL_SELECTORS) {
+    const el = document.querySelector(sel);
+    if (el) return el;
+  }
+  return null;
+}
