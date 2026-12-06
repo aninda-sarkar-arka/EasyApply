@@ -103,10 +103,14 @@ export function watchAnyApplyClick(jobId: string, callback: (jobId: string) => v
 export const watchExternalApply = watchAnyApplyClick;
 
 const MODAL_SELECTORS = [
+  // LinkedIn now uses a native <dialog open> element with no ARIA attributes
+  'dialog[open]',
   '.jobs-easy-apply-modal',
   '[data-test-modal="true"]',
   '.artdeco-modal[aria-modal="true"]',
-  'div[aria-modal="true"][role="dialog"]',
+  'div[aria-modal="true"]',
+  'div[role="dialog"][aria-label*="Easy Apply"]',
+  'div[role="dialog"][aria-label*="Apply"]',
 ] as const;
 
 /** Synchronously find a LinkedIn Easy Apply modal that is currently in the DOM. */

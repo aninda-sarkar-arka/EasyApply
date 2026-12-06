@@ -10,8 +10,8 @@ export const MODELS: Record<AIProvider, Record<AITier, string>> = {
     smart: 'claude-sonnet-4-6',
   },
   gemini: {
-    fast: 'gemini-2.0-flash',
-    smart: 'gemini-2.0-flash',
+    fast: 'gemini-3.8-flash',
+    smart: 'gemini-3.8-flash',
   },
 };
 

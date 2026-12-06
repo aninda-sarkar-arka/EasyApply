@@ -377,11 +377,16 @@ export function mountInlinePrompt(
     '[class*="modal-body"]',
   ];
 
-  const contentArea: Element =
-    CONTENT_SELECTORS.reduce<Element | null>(
-      (found, sel) => found ?? modal.querySelector(sel),
-      null,
-    ) ?? modal;
+  // For LinkedIn's native <dialog>: inject into the scrollable div after #dialog-header
+  let contentArea: Element | null = CONTENT_SELECTORS.reduce<Element | null>(
+    (found, sel) => found ?? modal.querySelector(sel),
+    null,
+  );
+  if (!contentArea) {
+    const dialogHeader = modal.querySelector('#dialog-header');
+    contentArea = dialogHeader?.nextElementSibling ?? null;
+  }
+  if (!contentArea) contentArea = modal;
 
   const host = document.createElement('div');
   host.setAttribute('data-easyapply', 'inline');

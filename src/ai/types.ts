@@ -29,8 +29,13 @@ export class AICallError extends Error {
 export function toAIError(err: unknown, provider: AIProvider): AIError {
   if (err instanceof AICallError) return err.aiError;
 
-  const msg = err instanceof Error ? err.message : String(err);
-  const status = (err as Record<string, unknown>)['status'];
+  const errObj = err as Record<string, unknown>;
+  const msg = err instanceof Error
+    ? err.message
+    : typeof errObj['message'] === 'string'
+      ? errObj['message']
+      : String(err);
+  const status = errObj['status'];
 
   if (/quota|rate.?limit|429/i.test(msg) || status === 429) {
     return { code: 'quota', message: `${provider} quota exceeded or rate limited.`, status: 429 };
