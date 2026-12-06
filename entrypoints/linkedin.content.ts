@@ -9,7 +9,6 @@ import { mountInlinePrompt, mountSavePrompt } from '../src/scrapers/linkedin/sav
 import type { SavePromptHandle } from '../src/scrapers/linkedin/savePrompt';
 import * as settingsRepo from '../src/db/repositories/settings';
 import type { AIConfig, AIProvider, AITier } from '../src/ai/types';
-import type { ExtractedJob } from '../src/scrapers/linkedin/extractor';
 
 void loadCachedSelectors();
 
@@ -28,7 +27,7 @@ async function getAIConfig(): Promise<AIConfig | undefined> {
 }
 
 export default defineContentScript({
-  matches: ['*://www.linkedin.com/jobs/*'],
+  matches: ['*://www.linkedin.com/*'],
   runAt: 'document_idle',
 
   main() {
@@ -37,71 +36,120 @@ export default defineContentScript({
     let currentJobId: string | null = null;
     let activePrompt: SavePromptHandle | null = null;
 
-    // Keep the current job ID in sync with URL changes.
-    const stopNav = watchNavigation((jobId) => {
-      console.log('[EasyApply] job ID in URL:', jobId);
-      currentJobId = jobId;
-      // If the user switches jobs the old modal (and our banner) is gone — clear the ref.
-      activePrompt = null;
-    });
-
-    // Watch for the Easy Apply modal to appear in the DOM.
-    // MutationObserver fires synchronously on the microtask queue after DOM insertion,
-    // so this triggers the moment LinkedIn adds the modal — no click detection needed.
-    const obs = new MutationObserver(() => {
+    // ── inject inline banner inside the Easy Apply modal ──────────────────────
+    function tryInjectModal() {
       const modal = findEasyApplyModal();
-      if (!modal) return;
-      // Already injected into this modal instance.
-      if (modal.querySelector('[data-easyapply="inline"]')) return;
+      if (!modal) return false;
+      if (modal.querySelector('[data-easyapply="inline"]')) return true; // already there
 
       const jobId = currentJobId ?? extractJobIdFromUrl(window.location.href);
       if (!jobId) {
-        console.log('[EasyApply] modal detected but no job ID found');
-        return;
+        console.log('[EasyApply] modal found but no job ID');
+        return true; // modal exists, don't treat as external apply
       }
 
-      console.log('[EasyApply] modal detected for job', jobId, '— injecting banner');
+      console.log('[EasyApply] injecting banner for job', jobId);
       activePrompt?.remove();
 
-      // Extract synchronously so the banner appears instantly.
       const details = extractJobDetails(jobId);
-
-      const onSave = () => {
-        void browser.runtime.sendMessage({ type: 'EASY_APPLY_SUCCESS', payload: details });
-      };
+      const onSave = () => void browser.runtime.sendMessage({ type: 'EASY_APPLY_SUCCESS', payload: details });
       const onDismiss = () => { activePrompt = null; };
 
       activePrompt = mountInlinePrompt(modal, details, onSave, onDismiss);
 
-      // If selectors returned nothing, try AI enrichment in background and re-render.
+      // If DOM extraction returned nothing, try AI enrichment in background.
       if (!details.company && !details.role) {
-        void enrichInBackground(jobId, modal, onSave, onDismiss);
+        void (async () => {
+          const config = await getAIConfig();
+          if (!config || !modal.isConnected) return;
+          const rich = await extractJobDetailsWithFallback(jobId, config);
+          if (!modal.isConnected || !modal.querySelector('[data-easyapply="inline"]')) return;
+          if (rich.company || rich.role) {
+            activePrompt?.remove();
+            activePrompt = mountInlinePrompt(modal, rich, onSave, onDismiss);
+          }
+        })();
+      }
+      return true;
+    }
+
+    // ── show floating save card for external Apply (new-tab jobs) ─────────────
+    function showExternalApplyPrompt() {
+      if (activePrompt) return; // already showing something
+      const jobId = currentJobId ?? extractJobIdFromUrl(window.location.href);
+      if (!jobId) return;
+
+      console.log('[EasyApply] external Apply detected — showing save card for job', jobId);
+      const details = extractJobDetails(jobId);
+      const onSave = () => void browser.runtime.sendMessage({ type: 'EASY_APPLY_SUCCESS', payload: details });
+      const onDismiss = () => { activePrompt = null; };
+      activePrompt = mountSavePrompt(details, onSave, onDismiss);
+    }
+
+    // ── 1. URL / job-ID tracking ─────────────────────────────────────────────
+    const stopNav = watchNavigation((jobId) => {
+      console.log('[EasyApply] job ID in URL:', jobId);
+      currentJobId = jobId;
+      // clear any floating card from the previous job
+      if (activePrompt && !findEasyApplyModal()) {
+        activePrompt.remove();
+        activePrompt = null;
       }
     });
 
-    obs.observe(document.body, { childList: true, subtree: true });
+    // ── 2. MutationObserver: catches dialog appearing or open attr toggling ───
+    const obs = new MutationObserver(() => { tryInjectModal(); });
+    obs.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-modal', 'aria-hidden', 'open'],
+    });
 
-    async function enrichInBackground(
-      jobId: string,
-      modal: Element,
-      onSave: () => void,
-      onDismiss: () => void,
-    ) {
-      const config = await getAIConfig();
-      if (!config || !modal.isConnected) return;
-      const rich = await extractJobDetailsWithFallback(jobId, config);
-      if (!modal.isConnected) return;
-      if (!modal.querySelector('[data-easyapply="inline"]')) return;
-      // Re-mount with enriched details if anything changed.
-      if (rich.company || rich.role) {
-        activePrompt?.remove();
-        activePrompt = mountInlinePrompt(modal, rich, onSave, onDismiss);
-      }
-    }
+    // ── 3. Background poll: reliable safety net at 500 ms ─────────────────────
+    // Catches any case the observer misses (e.g. dialog rendered before script ran).
+    const bgPoll = setInterval(() => { tryInjectModal(); }, 500);
+
+    // ── 4. Click handler: immediate poll + external Apply detection ───────────
+    document.addEventListener('click', (e) => {
+      const btn = (e.target as Element).closest('button, [role="button"], a');
+      if (!btn) return;
+      const label = (btn.getAttribute('aria-label') ?? btn.textContent ?? '').trim().toLowerCase();
+
+      const isApply =
+        label.includes('easy apply') ||
+        (label.includes('apply') &&
+          !label.includes('filter') &&
+          !label.includes('applied') &&
+          !label.startsWith('applied'));
+
+      if (!isApply) return;
+      console.log('[EasyApply] Apply/Easy Apply click on:', label.slice(0, 60));
+
+      // Poll aggressively for 4 s for the modal to appear.
+      // If nothing appears after 1.5 s, treat as external Apply (new-tab job).
+      let tries = 0;
+      let modalFound = false;
+      const poll = setInterval(() => {
+        if (!modalFound) {
+          modalFound = tryInjectModal();
+        }
+
+        tries++;
+
+        // After 400 ms with no modal → treat as external Apply (new-tab job)
+        if (tries === 4 && !modalFound) {
+          showExternalApplyPrompt();
+        }
+
+        if (tries >= 40) clearInterval(poll); // stop after 4 s
+      }, 100);
+    }, true);
 
     return () => {
       stopNav();
       obs.disconnect();
+      clearInterval(bgPoll);
       activePrompt?.remove();
     };
   },
