@@ -6,6 +6,8 @@ import type { AIConfig, AIProvider, AITier } from '../../ai/types';
 import { AICallError } from '../../ai/types';
 import { buildResumeReviewPrompt, buildResumeTweaksPrompt, resumeTweaksSchema } from '../../ai/prompts/resumeReview';
 import type { ResumeTweaksResult } from '../../ai/prompts/resumeReview';
+import { buildATSScorePrompt, atsScoreSchema } from '../../ai/prompts/atsScore';
+import type { ATSScoreResult } from '../../ai/prompts/atsScore';
 import { buildJobMatchPrompt } from '../../ai/prompts/jobMatch';
 import { buildBulletImprovePrompt, bulletImproveSchema } from '../../ai/prompts/bulletImprove';
 import { buildCoverLetterPrompt } from '../../ai/prompts/coverLetter';
@@ -15,12 +17,14 @@ import {
 } from '../../ai/prompts/interviewQuestions';
 import type { InterviewQuestionsResult, InterviewDifficulty } from '../../ai/prompts/interviewQuestions';
 import { extractTextFromFile } from '../../lib/fileExtract';
+import { downloadResumePDF } from '../../lib/pdfExport';
 import * as settingsRepo from '../../db/repositories/settings';
 
-type Tab = 'resume-review' | 'job-match' | 'bullet' | 'cover-letter' | 'interview';
+type Tab = 'resume-review' | 'ats-score' | 'job-match' | 'bullet' | 'cover-letter' | 'interview';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'resume-review', label: 'Resume Review' },
+  { id: 'ats-score', label: 'ATS Score' },
   { id: 'job-match', label: 'Job Match' },
   { id: 'bullet', label: 'Bullet Improve' },
   { id: 'cover-letter', label: 'Cover Letter' },
@@ -84,6 +88,7 @@ export default function AITools() {
       </div>
 
       {tab === 'resume-review' && <ResumeReviewTool />}
+      {tab === 'ats-score' && <ATSScoringTool />}
       {tab === 'job-match' && <JobMatchTool />}
       {tab === 'bullet' && <BulletImproveTool />}
       {tab === 'cover-letter' && <CoverLetterTool />}
@@ -282,7 +287,7 @@ function ResumeReviewTool() {
 }
 
 function ResumeTweaksDisplay({ tweaks }: { tweaks: ResumeTweaksResult }) {
-  const downloadModified = () => {
+  const downloadTxt = () => {
     const blob = new Blob([tweaks.modifiedResume], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -292,15 +297,22 @@ function ResumeTweaksDisplay({ tweaks }: { tweaks: ResumeTweaksResult }) {
     URL.revokeObjectURL(url);
   };
 
+  const downloadPdf = () => downloadResumePDF(tweaks.modifiedResume, 'modified-resume.pdf');
+
   return (
     <div style={{ marginTop: '1rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
         <p className="muted" style={{ margin: 0, fontWeight: 600 }}>
           {tweaks.tweaks.length} Suggested Tweaks
         </p>
-        <button className="nav-cta small" onClick={downloadModified}>
-          Download Modified Resume
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button className="nav-cta ghost small" onClick={downloadTxt}>
+            Download .txt
+          </button>
+          <button className="nav-cta small" onClick={downloadPdf}>
+            Download PDF
+          </button>
+        </div>
       </div>
       {tweaks.tweaks.map((tweak, i) => (
         <div key={i} className="resume-tweak-card">
@@ -320,6 +332,170 @@ function ResumeTweaksDisplay({ tweaks }: { tweaks: ResumeTweaksResult }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function ATSScoringTool() {
+  const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
+  const [jd, setJd] = useState('');
+  const [result, setResult] = useState<ATSScoreResult | null>(null);
+  const { loading, error, run } = useAI();
+  const upload = useFileUpload();
+
+  const canSubmit = !!upload.resumeText.trim() && !!jd.trim();
+
+  const submit = () => void run(
+    (cfg) => generateJSON(buildATSScorePrompt(upload.resumeText, jd), atsScoreSchema, cfg),
+    setResult,
+  );
+
+  return (
+    <div className="form-stack">
+      <div className="form-group">
+        <label>Resume</label>
+        <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+          <button
+            type="button"
+            className={`tab-btn${inputMode === 'upload' ? ' active' : ''}`}
+            style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+            onClick={() => setInputMode('upload')}
+          >Upload File</button>
+          <button
+            type="button"
+            className={`tab-btn${inputMode === 'paste' ? ' active' : ''}`}
+            style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+            onClick={() => setInputMode('paste')}
+          >Paste Text</button>
+        </div>
+
+        {inputMode === 'upload' ? (
+          <>
+            {upload.fileName ? (
+              <div className="file-upload-zone file-upload-zone--loaded">
+                <span className="file-upload-check">✓</span>
+                <span className="file-upload-name">{upload.fileName}</span>
+                <button type="button" className="file-upload-clear" onClick={upload.clear} aria-label="Remove file">✕</button>
+              </div>
+            ) : (
+              <div {...upload.getRootProps()} className={`file-upload-zone${upload.isDragActive ? ' file-upload-zone--drag' : ''}`}>
+                <input {...upload.getInputProps()} />
+                <div className="file-upload-icon">📄</div>
+                {upload.extracting ? <p>Extracting text…</p> : (
+                  <>
+                    <p><strong>Drop your resume here</strong>, or click to browse</p>
+                    <p className="file-upload-hint">PDF, DOCX, or TXT</p>
+                  </>
+                )}
+              </div>
+            )}
+            {upload.extractError && <div className="notice error" style={{ marginTop: '0.4rem' }}>{upload.extractError}</div>}
+          </>
+        ) : (
+          <textarea
+            rows={8}
+            value={upload.resumeText}
+            onChange={(e) => upload.setResumeText(e.target.value)}
+            placeholder="Paste your resume here…"
+          />
+        )}
+      </div>
+
+      <div className="form-group">
+        <label>Job description</label>
+        <textarea rows={6} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here…" />
+      </div>
+
+      {error && <div className="notice error">{error}</div>}
+      <button className="nav-cta" disabled={loading || !canSubmit} onClick={submit}>
+        {loading ? 'Scoring…' : 'Check ATS Score'}
+      </button>
+
+      {result && <ATSScoreDisplay result={result} />}
+    </div>
+  );
+}
+
+function ScoreRing({ score }: { score: number }) {
+  const r = 54;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - score / 100);
+  const color = score >= 75 ? '#22c55e' : score >= 50 ? '#f59e0b' : '#ef4444';
+  return (
+    <div className="ats-score-ring">
+      <svg width="130" height="130" viewBox="0 0 130 130">
+        <circle cx="65" cy="65" r={r} fill="none" stroke="#1f2b3b" strokeWidth="10" />
+        <circle
+          cx="65" cy="65" r={r} fill="none"
+          stroke={color} strokeWidth="10"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          transform="rotate(-90 65 65)"
+        />
+      </svg>
+      <div className="ats-score-value" style={{ color }}>{score}<span className="ats-score-pct">%</span></div>
+    </div>
+  );
+}
+
+const BREAKDOWN_LABELS: Record<keyof ATSScoreResult['breakdown'], string> = {
+  keywords: 'Keywords',
+  skills: 'Skills',
+  experience: 'Experience',
+  format: 'Format',
+};
+
+function ATSScoreDisplay({ result }: { result: ATSScoreResult }) {
+  return (
+    <div className="ats-result" style={{ marginTop: '1rem' }}>
+      <div className="ats-header">
+        <ScoreRing score={result.score} />
+        <div className="ats-breakdown-grid">
+          {(Object.keys(result.breakdown) as (keyof ATSScoreResult['breakdown'])[]).map((key) => {
+            const val = result.breakdown[key];
+            const color = val >= 75 ? '#22c55e' : val >= 50 ? '#f59e0b' : '#ef4444';
+            return (
+              <div key={key} className="ats-breakdown-item">
+                <div className="ats-breakdown-label">{BREAKDOWN_LABELS[key]}</div>
+                <div className="ats-breakdown-bar">
+                  <div className="ats-breakdown-fill" style={{ width: `${val}%`, background: color }} />
+                </div>
+                <div className="ats-breakdown-val" style={{ color }}>{val}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="ats-keywords-section">
+        <div className="ats-keyword-group">
+          <div className="ats-keyword-label ats-keyword-label--matched">Matched Keywords</div>
+          <div className="ats-chips">
+            {result.matchedKeywords.map((kw) => (
+              <span key={kw} className="keyword-chip keyword-chip--matched">{kw}</span>
+            ))}
+          </div>
+        </div>
+        <div className="ats-keyword-group">
+          <div className="ats-keyword-label ats-keyword-label--missing">Missing Keywords</div>
+          <div className="ats-chips">
+            {result.missingKeywords.map((kw) => (
+              <span key={kw} className="keyword-chip keyword-chip--missing">{kw}</span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="ats-suggestions">
+        <div className="ats-suggestions-label">How to improve</div>
+        {result.suggestions.map((s, i) => (
+          <div key={i} className="ats-suggestion-item">
+            <span className="ats-suggestion-num">{i + 1}</span>
+            <p>{s}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
