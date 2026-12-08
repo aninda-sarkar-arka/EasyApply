@@ -189,3 +189,53 @@ easyapply/
 - ADR-003: Detect Easy Apply success modal, not button clicks.
 - ADR-004: Passive scraping, LinkedIn job ID as primary key, selector fallback chains.
 - ADR-005: WXT as extension framework (leading candidate, decision pending).
+
+---
+
+## Part 3: Planned phases (Phase 7 onward)
+
+### Phase 7: Resume AI enhancements
+
+**7a — ATS scoring**
+New AI tool tab in the dashboard. Given a resume + job description, the AI returns:
+- Overall ATS match score (0-100)
+- Breakdown by dimension: keywords, skills, experience, format
+- Matched keywords (found in both)
+- Missing keywords (in JD but absent from resume)
+- 3-5 actionable suggestions
+
+New files:
+- `src/ai/prompts/atsScore.ts` — prompt + `atsScoreSchema` (Zod) + `ATSScoreResult` type
+- UI additions in `src/features/ai-tools/AITools.tsx` — new "ATS Score" tab
+- CSS additions in `src/assets/dashboard.css` — score ring, keyword chips, suggestion list
+
+**7b — Resume PDF export with tweaks applied**
+After the tweaks tool runs, offer two output buttons:
+1. "Show tweaks" (existing diff-card view)
+2. "Download PDF" — generates a formatted PDF of the modified resume using `jsPDF`
+
+New files:
+- `src/lib/pdfExport.ts` — wraps jsPDF, handles text wrapping and basic section headings
+- New dependency: `jspdf`
+
+### Phase 8: Job application form autofill
+
+Users store a reusable profile (name, phone, address, LinkedIn URL, work history, education, skills). The content script detects standard form fields on job portals and fills them automatically.
+
+Sub-tasks:
+- Dexie `userProfile` table + `src/db/repositories/userProfile.ts`
+- Profile editor UI in Settings page
+- `src/scrapers/formFill/` — field detector + filler (label/aria-label matching)
+- Start with LinkedIn Easy Apply multi-step form; then Greenhouse and Lever (common ATSes)
+- Per-portal selector config in `src/scrapers/formFill/portals/`
+
+### Phase 9: Cross-portal Apply detection
+
+Extend the content script's apply-button detection beyond LinkedIn to other major job boards (Indeed, Seek, Glassdoor) and common ATS embed pages (Greenhouse, Lever, Workday).
+
+Sub-tasks:
+- Heuristic button detector: match text "Apply", "Apply Now", "Apply for this job" (case-insensitive)
+- Portal config file: `src/scrapers/portals/` — one file per portal with selectors and job field extractors
+- Extend content script `matches` to cover portal domains
+- Handle iframes (Greenhouse/Lever embed inside company career pages)
+- AI fallback extraction for unrecognised portals
