@@ -53,3 +53,8 @@ legacy/
 CLAUDE.md
 docs/sessions/
 docs/PROJECT_STATE.md
+
+# Old branding files in assets/ (GIFs are tracked for README)
+assets/*.png
+assets/*.jpg
+assets/*.jpeg
