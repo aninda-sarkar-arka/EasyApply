@@ -5,7 +5,7 @@
 <h1 align="center">EasyApply</h1>
 
 <p align="center">
-  A Chrome extension that automatically tracks LinkedIn job applications and gives you AI-powered career tools — all without ever sending your data to a server.
+  A Chrome extension that automatically tracks LinkedIn job applications and gives you AI-powered career tools, without ever sending your data to a server.
 </p>
 
 <p align="center">
@@ -18,11 +18,15 @@
   <img src="https://img.shields.io/badge/tests-163%20passing-22c55e" alt="163 tests passing" />
 </p>
 
+<p align="center">
+  <img src="assets/EasyApply_Launch.gif" alt="EasyApply in action" width="680" />
+</p>
+
 ---
 
 ## Overview
 
-EasyApply watches LinkedIn while you browse. When you submit an Easy Apply or click an external Apply button, it offers to save the application. Everything is stored locally in your browser using IndexedDB — no account, no server, no subscription.
+EasyApply watches LinkedIn while you browse. When you submit an Easy Apply or click an external Apply button, it offers to save the application. Everything is stored locally in your browser using IndexedDB. No account, no server, no subscription.
 
 The AI career tools use **your own API key** for OpenAI, Anthropic, or Google Gemini. You paste the key once into Settings; it stays in `chrome.storage.local` and is never sent anywhere except directly to your chosen provider.
 
@@ -34,7 +38,7 @@ The AI career tools use **your own API key** for OpenAI, Anthropic, or Google Ge
 - Detects LinkedIn **Easy Apply** submissions via a MutationObserver on the confirmation modal
 - Detects **external Apply** button clicks and shows an immediate on-page save prompt
 - Works across all `linkedin.com` pages, not just the jobs tab
-- Deduplicates by LinkedIn job ID — the same posting is never saved twice
+- Deduplicates by LinkedIn job ID; the same posting is never saved twice
 - Save prompt rendered in an isolated Shadow DOM to avoid LinkedIn CSS conflicts
 
 ### Dashboard
@@ -48,7 +52,7 @@ The AI career tools use **your own API key** for OpenAI, Anthropic, or Google Ge
 | Tool | What it does |
 |---|---|
 | **Resume Review** | Structured feedback against a job description; upload PDF, DOCX, or TXT |
-| **ATS Score** | Scores resume vs. JD (0–100), breakdown by keywords/skills/experience/format, matched and missing keywords, improvement suggestions |
+| **ATS Score** | Scores resume vs. JD (0-100), breakdown by keywords/skills/experience/format, matched and missing keywords, improvement suggestions |
 | **Resume Tweaks** | AI-generated before/after edits for specific resume sections; download result as **.txt or PDF** |
 | **Job Match** | Gap analysis between your resume and a job description |
 | **Bullet Improve** | Three stronger rewrites of a resume bullet point |
@@ -58,13 +62,13 @@ The AI career tools use **your own API key** for OpenAI, Anthropic, or Google Ge
 All JSON responses are validated with Zod. Schema mismatches trigger one automatic retry.
 
 ### Resilience
-- LinkedIn selectors live in a config file (`public/selectors.json`) fetched daily from GitHub — broken selectors can be patched without shipping a new extension version
+- LinkedIn selectors live in a config file (`public/selectors.json`) fetched daily from GitHub; broken selectors can be patched without shipping a new extension version
 - When DOM selectors fail entirely, the extension falls back to AI extraction from page text (requires an API key)
 - API key encryption built on the Web Crypto API (AES-GCM 256-bit)
 
 ### Privacy by design
 - Zero backend. All data lives in the browser (Dexie / IndexedDB inside the extension origin).
-- API keys stored in `chrome.storage.local` only — never synced, never logged.
+- API keys stored in `chrome.storage.local` only: never synced, never logged.
 - Scraping is passive: the extension only reads pages you are already viewing.
 
 ---
@@ -111,9 +115,9 @@ EasyApply/
 │   │   ├── schema.ts          # Dexie schema and version history
 │   │   └── repositories/      # applications.ts  resumes.ts  settings.ts
 │   ├── features/
-│   │   ├── ai-tools/          # AITools.tsx — all seven AI tool panels
+│   │   ├── ai-tools/          # AITools.tsx: all seven AI tool panels
 │   │   ├── applications/      # ApplicationsList  ApplicationDetail  Dashboard  etc.
-│   │   └── settings/          # Settings.tsx — API key, provider, tier
+│   │   └── settings/          # Settings.tsx: API key, provider, tier
 │   ├── scrapers/
 │   │   └── linkedin/          # detector  extractor  savePrompt  selectors
 │   │                          # selectorStore  remoteSelectors  aiExtractor
@@ -123,6 +127,8 @@ EasyApply/
 │       ├── fileExtract.ts     # PDF / DOCX / TXT text extraction
 │       ├── insights.ts        # Date-math helpers for the dashboard
 │       └── pdfExport.ts       # jsPDF wrapper for resume PDF download
+├── assets/
+│   └── EasyApply_Launch.gif   # Demo recording
 ├── public/
 │   ├── logo.svg               # Full logo
 │   ├── logo-sm.png            # Logo mark
@@ -166,7 +172,7 @@ The extension hot-reloads on file save. If a change does not pick up, click the 
 ### Other commands
 
 ```bash
-npm run build        # Production build → dist/chrome-mv3/
+npm run build        # Production build -> dist/chrome-mv3/
 npm run typecheck    # tsc --noEmit
 npm run lint         # ESLint
 npm test             # Vitest (163 tests)
@@ -180,7 +186,7 @@ npm run test:watch   # Vitest watch mode
 1. Click the extension icon and go to **Settings**.
 2. Choose a provider: **OpenAI**, **Anthropic**, or **Gemini**.
 3. Paste your API key and click **Test Key**.
-4. Select a model tier — `fast` (cost-efficient) or `smart` (best quality).
+4. Select a model tier: `fast` (cost-efficient) or `smart` (best quality).
 
 The AI Tools tab becomes active once a key is saved. The rest of the extension works with no key at all.
 
@@ -196,8 +202,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#updating-linkedin-selectors) for the file 
 
 ## Roadmap
 
-- **Phase 8:** Job application form autofill — store a reusable profile and auto-fill fields on LinkedIn Easy Apply, Greenhouse, and Lever
-- **Phase 9:** Cross-portal Apply detection — extend automatic tracking to Indeed, Seek, Glassdoor, and common ATS embed pages
+- **Phase 8:** Job application form autofill: store a reusable profile and auto-fill fields on LinkedIn Easy Apply, Greenhouse, and Lever
+- **Phase 9:** Cross-portal Apply detection: extend automatic tracking to Indeed, Seek, Glassdoor, and common ATS embed pages
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed plans.
 
@@ -205,7 +211,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed plans.
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request — it covers setup, code standards, the testing requirements, and how to update LinkedIn selectors.
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request; it covers setup, code standards, the testing requirements, and how to update LinkedIn selectors.
 
 For large changes, open an issue first to discuss the approach.
 

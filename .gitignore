@@ -54,5 +54,7 @@ CLAUDE.md
 docs/sessions/
 docs/PROJECT_STATE.md
 
-# Top-level assets folder (old branding, replaced by public/)
-assets/
+# Old branding files in assets/ (GIFs are tracked for README)
+assets/*.png
+assets/*.jpg
+assets/*.jpeg
