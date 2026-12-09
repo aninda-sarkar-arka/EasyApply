@@ -42,13 +42,13 @@ Start the WXT dev server:
 npm run dev
 ```
 
-This builds the extension to `.output/chrome-mv3-dev/` and watches for file changes.
+This builds the extension to `dist/chrome-mv3-dev/` and watches for file changes.
 
 **Loading the extension in Chrome:**
 
 1. Go to `chrome://extensions`
 2. Enable **Developer mode** (toggle in the top-right)
-3. Click **Load unpacked** and select `.output/chrome-mv3-dev/`
+3. Click **Load unpacked** and select `dist/chrome-mv3-dev/`
 
 The extension hot-reloads on most file changes. If a change does not pick up, click the refresh icon on the extension card in `chrome://extensions`.
 
