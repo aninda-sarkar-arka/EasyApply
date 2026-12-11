@@ -34,3 +34,24 @@
 **Decision:** WXT (`wxt` v0.21.x).
 **Why:** File-based entrypoints match the planned structure exactly, hot reload works without manual MV3 service-worker workarounds, and first-class TypeScript + React support avoids extra config. Plasmo was ruled out (heavier opinionation). Manual Vite was ruled out (maintenance burden for MV3 quirks).
 **Consequences:** `entrypoints/` is the WXT convention for background, content scripts, popup, and dashboard pages. Build outputs to `.output/chrome-mv3`. Dev server via `wxt` command.
+
+## ADR-006: Saved CV stored in settings table, not a new Dexie table
+
+**Status:** Accepted
+**Decision:** The user's master CV (extracted text + original filename) is stored as two settings keys: `user.cv.text` and `user.cv.filename` in the existing Dexie `settings` table.
+**Why:** No schema migration required. The settings table already handles arbitrary key-value pairs. Phase 8 will introduce a `userProfile` Dexie table for structured user data (name, contact info, work history); at that point, CV text can optionally move there. Storing it in settings now avoids premature schema design and keeps Phase 10 self-contained.
+**Consequences:** CV text size is bounded by IndexedDB limits (not a concern for text; a 10-page resume is under 50 KB). The `useUserCv` hook encapsulates all reads and writes through `src/db/repositories/settings.ts`, so migrating storage later requires changing only that hook.
+
+## ADR-007: Job context for AI tools is passed as plain string, no secondary LLM call
+
+**Status:** Accepted
+**Decision:** When a saved job or saved CV is loaded into an AI tool, the data is retrieved from IndexedDB and inserted into the prompt as plain text. No LLM call is made to "summarize" or "embed" the stored content.
+**Why:** The stored text is already the correct format for prompt injection. Adding an LLM step for retrieval would increase latency, cost, and failure surface with no benefit for content that is already human-readable. LLM calls are reserved for the actual analysis task each tool performs.
+**Consequences:** Prompts may be longer when a full CV is included. All existing providers handle this within their context window. If a CV is unusually long, the `useUserCv` hook will expose a character count so the UI can warn the user.
+
+## ADR-008: Current-page job extraction uses content script messaging, not clipboard
+
+**Status:** Accepted
+**Decision:** The "Use current page" button in AI tools sends a `chrome.tabs.sendMessage` to the active tab's content script, which calls the existing `extractJobDetails` function and returns the result.
+**Why:** Clipboard access requires a permission prompt and is an indirect, fragile approach. Direct messaging is the standard MV3 pattern and already used for the save-prompt flow. The content script is already injected on `linkedin.com/jobs/*` pages.
+**Consequences:** The "Use current page" button is only available when the extension popup or dashboard is open and the active tab is a supported job page. The button is hidden otherwise. The `tabs` permission is already declared in the manifest.

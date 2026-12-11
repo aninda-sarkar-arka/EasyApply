@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { setSelectors, type SelectorConfig } from './selectorStore';
+import { selectors as defaultSelectors } from './selectors';
 
 /**
  * Remote URL for the selector config JSON. Points to a file in the public
@@ -21,6 +22,7 @@ const selectorConfigSchema = z.object({
   externalApplyButton: strArr,
   successModal: strArr,
   successModalText: strArr,
+  jobDescription: strArr.optional(),
 });
 
 interface CachedEntry {
@@ -40,9 +42,11 @@ export async function refreshRemoteSelectors(): Promise<void> {
     const json: unknown = await res.json();
     const parsed = selectorConfigSchema.safeParse(json);
     if (!parsed.success) return;
-    const entry: CachedEntry = { config: parsed.data as SelectorConfig, fetchedAt: Date.now() };
+    // Merge with defaults so any keys absent from the remote file fall back to bundled values.
+    const merged: SelectorConfig = { ...defaultSelectors, ...parsed.data };
+    const entry: CachedEntry = { config: merged, fetchedAt: Date.now() };
     await browser.storage.local.set({ [CACHE_KEY]: entry });
-    setSelectors(entry.config);
+    setSelectors(merged);
   } catch {
     // fail silently
   }
