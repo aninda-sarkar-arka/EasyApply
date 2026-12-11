@@ -79,7 +79,7 @@ All three must pass before a PR is ready.
 ## Code standards
 
 - **TypeScript strict mode.** No `any` without a comment explaining why.
-- **Feature-based folder structure.** UI features live in `src/features/`, shared UI in `src/components/`, pure helpers in `src/lib/`.
+- **Feature-based folder structure.** UI features live in `src/features/`, shared UI in `src/components/`, reusable React hooks in `src/hooks/`, pure helpers in `src/lib/`.
 - **Data access via repositories.** UI and content scripts never call Dexie directly; use `src/db/repositories/`.
 - **AI calls via the unified interface.** Never import a provider SDK directly; use `generateText` / `generateJSON` from `src/ai/index.ts`.
 - **File size.** If a file exceeds ~250 lines, propose a split in the PR description.
@@ -103,10 +103,12 @@ Each key (`jobTitle`, `company`, `location`, `easyApplyButton`) holds an array o
 The background worker fetches an updated selector config from:
 
 ```
-https://raw.githubusercontent.com/aninda-sarkar-arka/easyapply/main/public/selectors.json
+https://raw.githubusercontent.com/aninda-sarkar-arka/EasyApply/main/public/selectors.json
 ```
 
-on startup (cached for 24 hours). To patch selectors without shipping a new extension version, update `public/selectors.json` in this repo. The file must match the schema validated in `src/scrapers/linkedin/remoteSelectors.ts`.
+on startup (cached for 24 hours). To patch selectors without shipping a new extension version, update `public/selectors.json` in this repo. The file must match the schema validated in `src/scrapers/linkedin/remoteSelectors.ts`. Any key omitted from the remote file falls back to the bundled default, so partial updates are safe.
+
+Supported keys: `jobTitle`, `company`, `location`, `easyApplyButton`, `externalApplyButton`, `successModal`, `successModalText`, `jobDescription`.
 
 Example `public/selectors.json`:
 
@@ -117,7 +119,8 @@ Example `public/selectors.json`:
   "location": [".jobs-unified-top-card__bullet"],
   "easyApplyButton": [".jobs-apply-button--top-card"],
   "externalApplyButton": [".jobs-apply-button--top-card"],
-  "successModal": [".artdeco-modal"]
+  "successModal": [".artdeco-modal"],
+  "jobDescription": ["#job-details", ".jobs-description__content"]
 }
 ```
 
