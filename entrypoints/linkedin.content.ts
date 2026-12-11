@@ -146,11 +146,31 @@ export default defineContentScript({
       }, 100);
     }, true);
 
+    // ── 5. Reply to GET_CURRENT_JOB requests from the popup/dashboard ─────────
+    const handleMessage = (
+      message: unknown,
+      _sender: unknown,
+      sendResponse: (resp: unknown) => void,
+    ): boolean => {
+      if ((message as { type?: string }).type !== 'GET_CURRENT_JOB') return false;
+      const jobId = currentJobId ?? extractJobIdFromUrl(window.location.href);
+      if (!jobId) {
+        sendResponse({ error: 'Not on a job page' });
+        return false;
+      }
+      const details = extractJobDetails(jobId);
+      sendResponse({ ok: true, ...details });
+      return false;
+    };
+
+    browser.runtime.onMessage.addListener(handleMessage);
+
     return () => {
       stopNav();
       obs.disconnect();
       clearInterval(bgPoll);
       activePrompt?.remove();
+      browser.runtime.onMessage.removeListener(handleMessage);
     };
   },
 });
