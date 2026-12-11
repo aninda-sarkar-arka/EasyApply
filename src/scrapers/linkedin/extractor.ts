@@ -8,6 +8,7 @@ export interface ExtractedJob {
   role: string;
   jobLink: string;
   location: string | null;
+  jobDescription?: string;
 }
 
 /**
@@ -18,12 +19,24 @@ export interface ExtractedJob {
 export function extractJobDetails(jobId: string): ExtractedJob {
   const s = getSelectors();
   const title = extractFromPageTitle();
+
+  let jobDescription: string | undefined;
+  for (const selector of s.jobDescription) {
+    const el = document.querySelector(selector);
+    const text = el?.textContent?.trim();
+    if (text) {
+      jobDescription = text.slice(0, 10000);
+      break;
+    }
+  }
+
   return {
     linkedInJobId: jobId,
     role: queryText(s.jobTitle) ?? title.role,
     company: queryText(s.company) ?? title.company,
     location: queryText(s.location),
     jobLink: window.location.href,
+    jobDescription,
   };
 }
 

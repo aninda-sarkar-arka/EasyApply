@@ -35,6 +35,7 @@ async function handleEasyApplySuccess(job: ExtractedJob): Promise<void> {
     company: job.company || 'Unknown',
     role: job.role || 'Unknown',
     jobLink: job.jobLink,
+    jobDescription: job.jobDescription,
     status: 'applied',
     appliedDate: now,
     activityLog: [{ action: 'Applied via LinkedIn Easy Apply', timestamp: now }],

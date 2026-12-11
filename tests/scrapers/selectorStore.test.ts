@@ -25,6 +25,7 @@ describe('setSelectors', () => {
       externalApplyButton: ['button.custom-ext'],
       successModal: ['.custom-modal'],
       successModalText: ['Custom success text'],
+      jobDescription: ['#job-details'],
     };
     setSelectors(custom);
     expect(getSelectors().jobTitle).toEqual(['.custom-title']);

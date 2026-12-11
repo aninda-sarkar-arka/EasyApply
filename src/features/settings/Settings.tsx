@@ -3,6 +3,8 @@ import { exportToJson, importFromJson } from '../../lib/export';
 import { validateKey } from '../../ai/index';
 import type { AIProvider, AITier } from '../../ai/types';
 import * as settingsRepo from '../../db/repositories/settings';
+import { useUserCv } from '../../hooks/useUserCv';
+import { useFileUpload } from '../../hooks/useFileUpload';
 
 const PROVIDERS: { value: AIProvider; label: string }[] = [
   { value: 'openai', label: 'OpenAI (GPT-4o)' },
@@ -25,6 +27,36 @@ export default function Settings() {
   const [dataResult, setDataResult] = useState<ImportResult | null>(null);
 
   const [provider, setProvider] = useState<AIProvider>('openai');
+
+  const { cvText, cvFilename, saveCv, clearCv } = useUserCv();
+  const cvUpload = useFileUpload();
+  const [cvInputMode, setCvInputMode] = useState<'upload' | 'paste'>('upload');
+  const [cvPasteText, setCvPasteText] = useState('');
+  const [cvSaving, setCvSaving] = useState(false);
+  const [cvResult, setCvResult] = useState<ImportResult | null>(null);
+
+  const handleSaveCv = async () => {
+    const text = cvInputMode === 'paste' ? cvPasteText.trim() : cvUpload.resumeText.trim();
+    const name = cvInputMode === 'paste' ? 'pasted-cv.txt' : (cvUpload.fileName || 'resume.txt');
+    if (!text) return;
+    setCvSaving(true);
+    setCvResult(null);
+    try {
+      await saveCv(text, name);
+      setCvResult({ ok: true, message: 'CV saved. AI tools will use it automatically.' });
+      cvUpload.clear();
+      setCvPasteText('');
+    } catch {
+      setCvResult({ ok: false, message: 'Failed to save CV.' });
+    } finally {
+      setCvSaving(false);
+    }
+  };
+
+  const handleClearCv = async () => {
+    await clearCv();
+    setCvResult(null);
+  };
   const [apiKey, setApiKey] = useState('');
   const [tier, setTier] = useState<AITier>('fast');
   const [keyVisible, setKeyVisible] = useState(false);
@@ -179,6 +211,114 @@ export default function Settings() {
             </button>
             <button className="nav-cta" onClick={saveAISettings} disabled={saving}>
               {saving ? 'Saving...' : 'Save AI Settings'}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* My CV */}
+      <section className="panel" style={{ marginBottom: '1.5rem' }}>
+        <div className="panel-title">
+          <h2>My CV</h2>
+        </div>
+        <p className="muted" style={{ marginBottom: '1.25rem' }}>
+          Save your resume once. Every AI tool will offer to use it automatically, so you never have to re-upload.
+        </p>
+
+        {cvFilename && (
+          <div className="file-upload-zone file-upload-zone--loaded" style={{ marginBottom: '1rem' }}>
+            <span className="file-upload-check">✓</span>
+            <span className="file-upload-name">{cvFilename}</span>
+            <span className="muted" style={{ marginLeft: '0.5rem', fontSize: '0.75rem' }}>
+              {cvText.length.toLocaleString()} chars
+            </span>
+            <button
+              type="button"
+              className="file-upload-clear"
+              onClick={() => void handleClearCv()}
+              aria-label="Remove saved CV"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        <div className="form-stack">
+          <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+            <button
+              type="button"
+              className={`tab-btn${cvInputMode === 'upload' ? ' active' : ''}`}
+              style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+              onClick={() => setCvInputMode('upload')}
+            >
+              Upload File
+            </button>
+            <button
+              type="button"
+              className={`tab-btn${cvInputMode === 'paste' ? ' active' : ''}`}
+              style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+              onClick={() => setCvInputMode('paste')}
+            >
+              Paste Text
+            </button>
+          </div>
+
+          {cvInputMode === 'upload' ? (
+            <>
+              {cvUpload.fileName ? (
+                <div className="file-upload-zone file-upload-zone--loaded">
+                  <span className="file-upload-check">✓</span>
+                  <span className="file-upload-name">{cvUpload.fileName}</span>
+                  <button
+                    type="button"
+                    className="file-upload-clear"
+                    onClick={cvUpload.clear}
+                    aria-label="Remove file"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <div
+                  {...cvUpload.getRootProps()}
+                  className={`file-upload-zone${cvUpload.isDragActive ? ' file-upload-zone--drag' : ''}`}
+                >
+                  <input {...cvUpload.getInputProps()} />
+                  <div className="file-upload-icon">📄</div>
+                  {cvUpload.extracting ? (
+                    <p>Extracting text…</p>
+                  ) : (
+                    <>
+                      <p><strong>Drop your resume here</strong>, or click to browse</p>
+                      <p className="file-upload-hint">PDF, DOCX, or TXT</p>
+                    </>
+                  )}
+                </div>
+              )}
+              {cvUpload.extractError && (
+                <div className="notice error" style={{ marginTop: '0.4rem' }}>{cvUpload.extractError}</div>
+              )}
+            </>
+          ) : (
+            <textarea
+              rows={8}
+              value={cvPasteText}
+              onChange={(e) => setCvPasteText(e.target.value)}
+              placeholder="Paste your resume text here…"
+            />
+          )}
+
+          {cvResult && (
+            <div className={`notice${cvResult.ok ? '' : ' error'}`}>{cvResult.message}</div>
+          )}
+
+          <div className="row-actions">
+            <button
+              className="nav-cta"
+              disabled={cvSaving || (cvInputMode === 'upload' ? !cvUpload.resumeText : !cvPasteText.trim())}
+              onClick={() => void handleSaveCv()}
+            >
+              {cvSaving ? 'Saving…' : cvFilename ? 'Update CV' : 'Save CV'}
             </button>
           </div>
         </div>
