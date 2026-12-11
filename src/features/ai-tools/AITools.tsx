@@ -1,5 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useDropzone } from 'react-dropzone';
+import { useState, useEffect, useContext, createContext, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { generateText, generateJSON } from '../../ai/index';
 import type { AIConfig, AIProvider, AITier } from '../../ai/types';
@@ -16,9 +15,12 @@ import {
   interviewQuestionsSchema,
 } from '../../ai/prompts/interviewQuestions';
 import type { InterviewQuestionsResult, InterviewDifficulty } from '../../ai/prompts/interviewQuestions';
-import { extractTextFromFile } from '../../lib/fileExtract';
 import { downloadResumePDF } from '../../lib/pdfExport';
+import { getJobFromCurrentTab } from '../../lib/currentPageJob';
 import * as settingsRepo from '../../db/repositories/settings';
+import { useUserCv } from '../../hooks/useUserCv';
+import { useFileUpload } from '../../hooks/useFileUpload';
+import SavedJobPicker from '../../components/SavedJobPicker';
 
 type Tab = 'resume-review' | 'ats-score' | 'job-match' | 'bullet' | 'cover-letter' | 'interview';
 
@@ -30,6 +32,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'cover-letter', label: 'Cover Letter' },
   { id: 'interview', label: 'Interview Prep' },
 ];
+
+const CvContext = createContext({ cvText: '', cvFilename: '' });
 
 async function loadConfig(): Promise<AIConfig | null> {
   const [provider, apiKey, tier] = await Promise.all([
@@ -48,6 +52,7 @@ async function loadConfig(): Promise<AIConfig | null> {
 export default function AITools() {
   const [tab, setTab] = useState<Tab>('resume-review');
   const [hasConfig, setHasConfig] = useState<boolean | null>(null);
+  const { cvText, cvFilename } = useUserCv();
 
   useEffect(() => {
     void loadConfig().then((c) => setHasConfig(c !== null));
@@ -68,32 +73,34 @@ export default function AITools() {
   }
 
   return (
-    <section className="page page-content">
-      <div className="page-header">
-        <h1>AI Tools</h1>
-        <p>Career tools powered by your own API key.</p>
-      </div>
+    <CvContext.Provider value={{ cvText, cvFilename }}>
+      <section className="page page-content">
+        <div className="page-header">
+          <h1>AI Tools</h1>
+          <p>Career tools powered by your own API key.</p>
+        </div>
 
-      <div className="tabs" style={{ marginBottom: '1.5rem' }}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`tab-btn${tab === t.id ? ' active' : ''}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+        <div className="tabs" style={{ marginBottom: '1.5rem' }}>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`tab-btn${tab === t.id ? ' active' : ''}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-      {tab === 'resume-review' && <ResumeReviewTool />}
-      {tab === 'ats-score' && <ATSScoringTool />}
-      {tab === 'job-match' && <JobMatchTool />}
-      {tab === 'bullet' && <BulletImproveTool />}
-      {tab === 'cover-letter' && <CoverLetterTool />}
-      {tab === 'interview' && <InterviewPrepTool />}
-    </section>
+        {tab === 'resume-review' && <ResumeReviewTool />}
+        {tab === 'ats-score' && <ATSScoringTool />}
+        {tab === 'job-match' && <JobMatchTool />}
+        {tab === 'bullet' && <BulletImproveTool />}
+        {tab === 'cover-letter' && <CoverLetterTool />}
+        {tab === 'interview' && <InterviewPrepTool />}
+      </section>
+    </CvContext.Provider>
   );
 }
 
@@ -133,57 +140,204 @@ function useAI() {
   return { loading, error, run };
 }
 
-/* ── file upload hook ── */
+/* ── ResumeInput: upload / paste / saved CV ── */
 
-function useFileUpload() {
-  const [resumeText, setResumeText] = useState('');
-  const [fileName, setFileName] = useState('');
+type ResumeMode = 'upload' | 'paste' | 'saved';
+
+function ResumeInput({ onTextChange }: { onTextChange: (text: string) => void }) {
+  const { cvText, cvFilename } = useContext(CvContext);
+  const [mode, setMode] = useState<ResumeMode>('upload');
+  const [pasteText, setPasteText] = useState('');
+  const upload = useFileUpload();
+
+  const effectiveText =
+    mode === 'saved' ? cvText :
+    mode === 'paste' ? pasteText :
+    upload.resumeText;
+
+  const onTextChangeRef = useRef(onTextChange);
+  useEffect(() => { onTextChangeRef.current = onTextChange; });
+  useEffect(() => {
+    onTextChangeRef.current(effectiveText);
+  }, [effectiveText]);
+
+  return (
+    <div className="form-group">
+      <label>Resume</label>
+      <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+        <button
+          type="button"
+          className={`tab-btn${mode === 'upload' ? ' active' : ''}`}
+          style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+          onClick={() => setMode('upload')}
+        >
+          Upload File
+        </button>
+        <button
+          type="button"
+          className={`tab-btn${mode === 'paste' ? ' active' : ''}`}
+          style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+          onClick={() => setMode('paste')}
+        >
+          Paste Text
+        </button>
+        <button
+          type="button"
+          className={`tab-btn${mode === 'saved' ? ' active' : ''}`}
+          style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+          onClick={() => setMode('saved')}
+        >
+          Saved CV
+        </button>
+      </div>
+
+      {mode === 'upload' && (
+        <>
+          {upload.fileName ? (
+            <div className="file-upload-zone file-upload-zone--loaded">
+              <span className="file-upload-check">✓</span>
+              <span className="file-upload-name">{upload.fileName}</span>
+              <button
+                type="button"
+                className="file-upload-clear"
+                onClick={upload.clear}
+                aria-label="Remove file"
+              >
+                ✕
+              </button>
+            </div>
+          ) : (
+            <div
+              {...upload.getRootProps()}
+              className={`file-upload-zone${upload.isDragActive ? ' file-upload-zone--drag' : ''}`}
+            >
+              <input {...upload.getInputProps()} />
+              <div className="file-upload-icon">📄</div>
+              {upload.extracting ? (
+                <p>Extracting text…</p>
+              ) : (
+                <>
+                  <p><strong>Drop your resume here</strong>, or click to browse</p>
+                  <p className="file-upload-hint">PDF, DOCX, or TXT</p>
+                </>
+              )}
+            </div>
+          )}
+          {upload.extractError && (
+            <div className="notice error" style={{ marginTop: '0.4rem' }}>{upload.extractError}</div>
+          )}
+        </>
+      )}
+
+      {mode === 'paste' && (
+        <textarea
+          rows={8}
+          value={pasteText}
+          onChange={(e) => setPasteText(e.target.value)}
+          placeholder="Paste your resume here…"
+        />
+      )}
+
+      {mode === 'saved' && (
+        cvFilename ? (
+          <div className="file-upload-zone file-upload-zone--loaded">
+            <span className="file-upload-check">✓</span>
+            <span className="file-upload-name">{cvFilename}</span>
+            <span className="muted" style={{ marginLeft: 'auto', fontSize: '0.75rem' }}>
+              {cvText.length.toLocaleString()} chars
+            </span>
+          </div>
+        ) : (
+          <div className="panel" style={{ padding: '0.9rem', background: '#0d1a2a' }}>
+            <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+              No CV saved yet. Go to <strong>Settings → My CV</strong> to upload your resume once and reuse it here.
+            </p>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+/* ── JDInput: textarea with saved-job picker and current-page button ── */
+
+interface JDInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  onJobContext?: (role: string, company: string) => void;
+  rows?: number;
+  placeholder?: string;
+}
+
+function JDInput({ value, onChange, onJobContext, rows = 6, placeholder }: JDInputProps) {
   const [extracting, setExtracting] = useState(false);
-  const [extractError, setExtractError] = useState('');
+  const [pickMsg, setPickMsg] = useState('');
 
-  const onDrop = useCallback(async (accepted: File[]) => {
-    const file = accepted[0];
-    if (!file) return;
-    setFileName(file.name);
-    setExtractError('');
+  const handleJobSelect = (jobDescription: string, role: string, company: string) => {
+    onChange(jobDescription);
+    onJobContext?.(role, company);
+    setPickMsg(jobDescription ? '' : 'No description stored for this job. Enter it manually or use the current page button.');
+  };
+
+  const handleCurrentPage = async () => {
     setExtracting(true);
+    setPickMsg('');
     try {
-      const text = await extractTextFromFile(file);
-      setResumeText(text.trim());
+      const job = await getJobFromCurrentTab();
+      if (!job) {
+        setPickMsg('Open a specific LinkedIn job listing to use this feature.');
+        return;
+      }
+      onChange(job.jobDescription);
+      onJobContext?.(job.role, job.company);
+      if (!job.jobDescription) {
+        setPickMsg('Job found but description could not be extracted. Paste it manually.');
+      }
     } catch {
-      setExtractError('Could not read this file. Try a different PDF or paste the text instead.');
-      setFileName('');
+      setPickMsg('Could not read the current page.');
     } finally {
       setExtracting(false);
     }
-  }, []);
+  };
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop: (files) => void onDrop(files),
-    accept: {
-      'application/pdf': ['.pdf'],
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-      'text/plain': ['.txt'],
-    },
-    multiple: false,
-  });
-
-  const clear = () => { setResumeText(''); setFileName(''); setExtractError(''); };
-
-  return { resumeText, setResumeText, fileName, extracting, extractError, clear, getRootProps, getInputProps, isDragActive };
+  return (
+    <div className="form-group">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+        <label style={{ margin: 0 }}>Job description</label>
+        <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+          <SavedJobPicker onSelect={handleJobSelect} />
+          <button
+            type="button"
+            className="tab-btn"
+            style={{ fontSize: '0.75rem', padding: '0.28rem 0.55rem' }}
+            onClick={() => void handleCurrentPage()}
+            disabled={extracting}
+          >
+            {extracting ? 'Reading…' : '⤴ Current page'}
+          </button>
+        </div>
+      </div>
+      {pickMsg && (
+        <div className="notice" style={{ marginBottom: '0.4rem', fontSize: '0.8rem' }}>{pickMsg}</div>
+      )}
+      <textarea
+        rows={rows}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder ?? 'Paste the job description here…'}
+      />
+    </div>
+  );
 }
 
 /* ── individual tool panels ── */
 
 function ResumeReviewTool() {
-  const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
+  const [resumeText, setResumeText] = useState('');
   const [jd, setJd] = useState('');
   const [reviewResult, setReviewResult] = useState('');
   const [tweaksResult, setTweaksResult] = useState<ResumeTweaksResult | null>(null);
   const { loading, error, run } = useAI();
-  const upload = useFileUpload();
-
-  const resumeText = inputMode === 'upload' ? upload.resumeText : upload.resumeText;
 
   const submitReview = () => void run(
     (cfg) => generateText(buildResumeReviewPrompt(resumeText, jd), cfg),
@@ -199,75 +353,8 @@ function ResumeReviewTool() {
 
   return (
     <div className="form-stack">
-      <div className="form-group">
-        <label>Resume</label>
-        <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
-          <button
-            type="button"
-            className={`tab-btn${inputMode === 'upload' ? ' active' : ''}`}
-            style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
-            onClick={() => setInputMode('upload')}
-          >
-            Upload File
-          </button>
-          <button
-            type="button"
-            className={`tab-btn${inputMode === 'paste' ? ' active' : ''}`}
-            style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
-            onClick={() => setInputMode('paste')}
-          >
-            Paste Text
-          </button>
-        </div>
-
-        {inputMode === 'upload' ? (
-          <>
-            {upload.fileName ? (
-              <div className="file-upload-zone file-upload-zone--loaded">
-                <span className="file-upload-check">✓</span>
-                <span className="file-upload-name">{upload.fileName}</span>
-                <button
-                  type="button"
-                  className="file-upload-clear"
-                  onClick={upload.clear}
-                  aria-label="Remove file"
-                >
-                  ✕
-                </button>
-              </div>
-            ) : (
-              <div
-                {...upload.getRootProps()}
-                className={`file-upload-zone${upload.isDragActive ? ' file-upload-zone--drag' : ''}`}
-              >
-                <input {...upload.getInputProps()} />
-                <div className="file-upload-icon">📄</div>
-                {upload.extracting ? (
-                  <p>Extracting text…</p>
-                ) : (
-                  <>
-                    <p><strong>Drop your resume here</strong>, or click to browse</p>
-                    <p className="file-upload-hint">PDF, DOCX, or TXT</p>
-                  </>
-                )}
-              </div>
-            )}
-            {upload.extractError && <div className="notice error" style={{ marginTop: '0.4rem' }}>{upload.extractError}</div>}
-          </>
-        ) : (
-          <textarea
-            rows={8}
-            value={upload.resumeText}
-            onChange={(e) => upload.setResumeText(e.target.value)}
-            placeholder="Paste your resume here…"
-          />
-        )}
-      </div>
-
-      <div className="form-group">
-        <label>Job description</label>
-        <textarea rows={6} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here…" />
-      </div>
+      <ResumeInput onTextChange={setResumeText} />
+      <JDInput value={jd} onChange={setJd} />
 
       {error && <div className="notice error">{error}</div>}
 
@@ -337,74 +424,22 @@ function ResumeTweaksDisplay({ tweaks }: { tweaks: ResumeTweaksResult }) {
 }
 
 function ATSScoringTool() {
-  const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
+  const [resumeText, setResumeText] = useState('');
   const [jd, setJd] = useState('');
   const [result, setResult] = useState<ATSScoreResult | null>(null);
   const { loading, error, run } = useAI();
-  const upload = useFileUpload();
 
-  const canSubmit = !!upload.resumeText.trim() && !!jd.trim();
+  const canSubmit = !!resumeText.trim() && !!jd.trim();
 
   const submit = () => void run(
-    (cfg) => generateJSON(buildATSScorePrompt(upload.resumeText, jd), atsScoreSchema, cfg),
+    (cfg) => generateJSON(buildATSScorePrompt(resumeText, jd), atsScoreSchema, cfg),
     setResult,
   );
 
   return (
     <div className="form-stack">
-      <div className="form-group">
-        <label>Resume</label>
-        <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
-          <button
-            type="button"
-            className={`tab-btn${inputMode === 'upload' ? ' active' : ''}`}
-            style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
-            onClick={() => setInputMode('upload')}
-          >Upload File</button>
-          <button
-            type="button"
-            className={`tab-btn${inputMode === 'paste' ? ' active' : ''}`}
-            style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
-            onClick={() => setInputMode('paste')}
-          >Paste Text</button>
-        </div>
-
-        {inputMode === 'upload' ? (
-          <>
-            {upload.fileName ? (
-              <div className="file-upload-zone file-upload-zone--loaded">
-                <span className="file-upload-check">✓</span>
-                <span className="file-upload-name">{upload.fileName}</span>
-                <button type="button" className="file-upload-clear" onClick={upload.clear} aria-label="Remove file">✕</button>
-              </div>
-            ) : (
-              <div {...upload.getRootProps()} className={`file-upload-zone${upload.isDragActive ? ' file-upload-zone--drag' : ''}`}>
-                <input {...upload.getInputProps()} />
-                <div className="file-upload-icon">📄</div>
-                {upload.extracting ? <p>Extracting text…</p> : (
-                  <>
-                    <p><strong>Drop your resume here</strong>, or click to browse</p>
-                    <p className="file-upload-hint">PDF, DOCX, or TXT</p>
-                  </>
-                )}
-              </div>
-            )}
-            {upload.extractError && <div className="notice error" style={{ marginTop: '0.4rem' }}>{upload.extractError}</div>}
-          </>
-        ) : (
-          <textarea
-            rows={8}
-            value={upload.resumeText}
-            onChange={(e) => upload.setResumeText(e.target.value)}
-            placeholder="Paste your resume here…"
-          />
-        )}
-      </div>
-
-      <div className="form-group">
-        <label>Job description</label>
-        <textarea rows={6} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here…" />
-      </div>
+      <ResumeInput onTextChange={setResumeText} />
+      <JDInput value={jd} onChange={setJd} />
 
       {error && <div className="notice error">{error}</div>}
       <button className="nav-cta" disabled={loading || !canSubmit} onClick={submit}>
@@ -501,28 +536,22 @@ function ATSScoreDisplay({ result }: { result: ATSScoreResult }) {
 }
 
 function JobMatchTool() {
-  const [resume, setResume] = useState('');
+  const [resumeText, setResumeText] = useState('');
   const [jd, setJd] = useState('');
   const [result, setResult] = useState('');
   const { loading, error, run } = useAI();
 
   const submit = () => void run(
-    (cfg) => generateText(buildJobMatchPrompt(resume, jd), cfg),
+    (cfg) => generateText(buildJobMatchPrompt(resumeText, jd), cfg),
     setResult,
   );
 
   return (
     <div className="form-stack">
-      <div className="form-group">
-        <label>Resume text</label>
-        <textarea rows={8} value={resume} onChange={(e) => setResume(e.target.value)} placeholder="Paste your resume here…" />
-      </div>
-      <div className="form-group">
-        <label>Job description</label>
-        <textarea rows={6} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here…" />
-      </div>
+      <ResumeInput onTextChange={setResumeText} />
+      <JDInput value={jd} onChange={setJd} />
       {error && <div className="notice error">{error}</div>}
-      <button className="nav-cta" disabled={loading || !resume || !jd} onClick={submit}>
+      <button className="nav-cta" disabled={loading || !resumeText || !jd} onClick={submit}>
         {loading ? 'Analyzing…' : 'Analyze Match'}
       </button>
       {result && <ResultBox text={result} />}
@@ -570,6 +599,7 @@ function BulletImproveTool() {
 }
 
 function CoverLetterTool() {
+  const { cvText } = useContext(CvContext);
   const [jd, setJd] = useState('');
   const [profile, setProfile] = useState('');
   const [result, setResult] = useState('');
@@ -582,14 +612,30 @@ function CoverLetterTool() {
 
   return (
     <div className="form-stack">
+      <JDInput value={jd} onChange={setJd} />
+
       <div className="form-group">
-        <label>Job description</label>
-        <textarea rows={6} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here…" />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+          <label style={{ margin: 0 }}>Your profile / experience summary</label>
+          {cvText && (
+            <button
+              type="button"
+              className="tab-btn"
+              style={{ fontSize: '0.75rem', padding: '0.28rem 0.55rem' }}
+              onClick={() => setProfile(cvText)}
+            >
+              Use saved CV
+            </button>
+          )}
+        </div>
+        <textarea
+          rows={6}
+          value={profile}
+          onChange={(e) => setProfile(e.target.value)}
+          placeholder="Brief summary of your background, skills, and relevant experience…"
+        />
       </div>
-      <div className="form-group">
-        <label>Your profile / experience summary</label>
-        <textarea rows={6} value={profile} onChange={(e) => setProfile(e.target.value)} placeholder="Brief summary of your background, skills, and relevant experience…" />
-      </div>
+
       {error && <div className="notice error">{error}</div>}
       <button className="nav-cta" disabled={loading || !jd || !profile} onClick={submit}>
         {loading ? 'Writing…' : 'Generate Cover Letter'}
@@ -609,11 +655,17 @@ function InterviewPrepTool() {
   const [role, setRole] = useState('');
   const [jd, setJd] = useState('');
   const [difficulty, setDifficulty] = useState<InterviewDifficulty>('medium');
+  const [autoContext, setAutoContext] = useState<{ role: string; company: string } | null>(null);
   const [questions, setQuestions] = useState<InterviewQuestionsResult | null>(null);
   const [category, setCategory] = useState<'technical' | 'behavioral'>('technical');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const { loading, error, run } = useAI();
+
+  const handleJobContext = (jobRole: string, company: string) => {
+    setRole(jobRole);
+    setAutoContext({ role: jobRole, company });
+  };
 
   const submit = () => void run(
     (cfg) => generateJSON(buildInterviewQuestionsPrompt(role, jd, difficulty), interviewQuestionsSchema, cfg),
@@ -651,12 +703,29 @@ function InterviewPrepTool() {
     <div className="form-stack">
       <div className="form-group">
         <label>Role title</label>
-        <input type="text" value={role} onChange={(e) => setRole(e.target.value)} placeholder='e.g. "Senior Software Engineer"' />
+        <input
+          type="text"
+          value={role}
+          onChange={(e) => { setRole(e.target.value); setAutoContext(null); }}
+          placeholder='e.g. "Senior Software Engineer"'
+        />
       </div>
-      <div className="form-group">
-        <label>Job description</label>
-        <textarea rows={5} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here…" />
-      </div>
+
+      <JDInput value={jd} onChange={setJd} onJobContext={handleJobContext} rows={5} />
+
+      {autoContext && (
+        <div className="notice" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Ready to prep for <strong>{autoContext.role}</strong> at <strong>{autoContext.company}</strong></span>
+          <button
+            type="button"
+            onClick={() => setAutoContext(null)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: '0 0.2rem', fontSize: '1rem' }}
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className="form-group">
         <label>Difficulty level</label>
@@ -682,7 +751,6 @@ function InterviewPrepTool() {
 
       {questions && current && (
         <div className="interview-results">
-          {/* Category tabs */}
           <div className="interview-cat-tabs">
             <button
               type="button"
@@ -703,7 +771,6 @@ function InterviewPrepTool() {
             </span>
           </div>
 
-          {/* Question card */}
           <div className="interview-qa-card">
             <div className="interview-qa-header">
               <div className={`interview-q-num interview-q-num--${category === 'technical' ? 'tech' : 'beh'}`}>
@@ -730,7 +797,6 @@ function InterviewPrepTool() {
             )}
           </div>
 
-          {/* Dot navigation */}
           <div className="interview-nav">
             <button
               type="button"

@@ -60,4 +60,14 @@ export const selectors = {
     'application was sent to',
     'You applied',
   ],
+
+  /** Container holding the full job description text. */
+  jobDescription: [
+    '#job-details',
+    '.jobs-description-content__text',
+    '.jobs-description__content',
+    '.job-view-layout article',
+    '[class*="jobs-description-content"]',
+    '[class*="jobs-description"]',
+  ],
 } as const;
