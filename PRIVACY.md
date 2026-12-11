@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** 2026-11-23
+**Last updated:** 2026-12-11
 
 EasyApply is a Chrome extension that helps you track job applications on LinkedIn. This policy explains what data the extension collects, where it is stored, and what it never does.
 
@@ -14,8 +14,11 @@ When you save an application, EasyApply stores the job title, company name, loca
 **AI provider API key**
 If you choose to use the AI features, you paste your own API key for OpenAI, Anthropic, or Google Gemini. This key is stored in `chrome.storage.local` on your device only. It is never sent to any server operated by EasyApply.
 
+**Resume / CV text**
+If you use the My CV feature in Settings, the text extracted from your resume is stored in your browser's IndexedDB alongside your application data. It is never transmitted anywhere unless you explicitly use an AI feature, in which case it is sent to your chosen AI provider under the same terms as other AI feature data (see below).
+
 **LinkedIn page content**
-The extension reads the content of LinkedIn job pages you are already viewing in order to extract job details. It does not crawl LinkedIn, make automated requests, or read any page you have not navigated to yourself.
+The extension reads the content of LinkedIn job pages you are already viewing in order to extract job details (title, company, job description). It does not crawl LinkedIn, make automated requests, or read any page you have not navigated to yourself.
 
 ---
 
