@@ -13,7 +13,7 @@ interface Stats {
 
 const STATUS_COLOR: Record<ApplicationStatus, string> = {
   saved:     '#94A3B8',
-  applied:   '#7C3AED',
+  applied:   '#a78bfa',
   interview: '#F59E0B',
   offer:     '#10B981',
   rejected:  '#EF4444',
@@ -45,7 +45,7 @@ function StatPill({
       <span style={{ fontSize: '1.35rem', fontWeight: 800, color, lineHeight: 1.1 }}>
         {value}
       </span>
-      <span style={{ fontSize: '0.65rem', color: '#64748B', marginTop: 2, fontWeight: 500 }}>
+      <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.5)', marginTop: 2, fontWeight: 500 }}>
         {label}
       </span>
     </div>
@@ -57,7 +57,8 @@ function StatusBadge({ status }: { status: ApplicationStatus }) {
   return (
     <span style={{
       fontSize: '0.63rem', fontWeight: 700, padding: '2px 8px',
-      borderRadius: 20, background: `${color}1A`, color,
+      borderRadius: 20, background: `${color}28`, color,
+      border: `1px solid ${color}45`,
       flexShrink: 0, letterSpacing: '0.2px',
     }}>
       {STATUS_LABEL[status]}
@@ -70,24 +71,23 @@ function AppRow({ app }: { app: Application }) {
     <div style={{
       display: 'flex', alignItems: 'center', gap: 10,
       padding: '8px 12px', marginBottom: 5,
-      background: 'white', borderRadius: 10,
-      border: '1px solid #E2E8F0',
-      transition: 'box-shadow 0.15s',
+      background: 'rgba(255,255,255,0.07)', borderRadius: 10,
+      border: '1px solid rgba(255,255,255,0.10)',
     }}>
       <div style={{
         width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
         background: STATUS_COLOR[app.status],
-        boxShadow: `0 0 0 2px ${STATUS_COLOR[app.status]}30`,
+        boxShadow: `0 0 0 2px ${STATUS_COLOR[app.status]}40`,
       }}/>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{
-          fontSize: '0.8rem', fontWeight: 600, color: '#0F172A',
+          fontSize: '0.8rem', fontWeight: 600, color: '#F1F5F9',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}>
           {app.company}
         </div>
         <div style={{
-          fontSize: '0.7rem', color: '#64748B',
+          fontSize: '0.7rem', color: 'rgba(255,255,255,0.5)',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}>
           {app.role || 'No title'}
@@ -137,23 +137,19 @@ export default function App() {
     <div style={{
       width: 360,
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      background: '#F1F5F9',
+      background: 'linear-gradient(160deg, #0e2244 0%, #180f42 55%, #0d1b3e 100%)',
       minHeight: 'fit-content',
     }}>
 
       {/* ── Header ── */}
-      <div style={{
-        background: 'linear-gradient(135deg, #0e2244 0%, #1c0b42 100%)',
-        padding: '18px 20px 20px',
-        color: 'white',
-      }}>
+      <div style={{ padding: '18px 20px 16px', color: 'white' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <LogoMark/>
           <div>
             <div style={{ fontSize: '1.05rem', fontWeight: 700, letterSpacing: '-0.3px' }}>
               EasyApply
             </div>
-            <div style={{ fontSize: '0.7rem', opacity: 0.8, marginTop: 1 }}>
+            <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)', marginTop: 1 }}>
               Job Application Tracker
             </div>
           </div>
@@ -168,7 +164,7 @@ export default function App() {
             <div style={{ fontSize: '0.8rem', fontWeight: 600, opacity: 0.95 }}>
               Total Applications
             </div>
-            <div style={{ fontSize: '0.68rem', opacity: 0.72, marginTop: 1 }}>
+            <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)', marginTop: 1 }}>
               {loading ? '' : `+${thisWeek} this week`}
             </div>
           </div>
@@ -176,41 +172,46 @@ export default function App() {
       </div>
 
       {/* ── Status breakdown ── */}
-      <div style={{
-        background: 'white',
-        display: 'flex', alignItems: 'center',
-        padding: '10px 12px',
-        borderBottom: '1px solid #E2E8F0',
-      }}>
-        <StatPill value={loading ? 0 : stats?.applied   ?? 0} label="Applied"   color="#7d54ff"/>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#E2E8F0', margin: '0 2px' }}/>
-        <StatPill value={loading ? 0 : stats?.interview ?? 0} label="Interview" color="#F59E0B"/>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#E2E8F0', margin: '0 2px' }}/>
-        <StatPill value={loading ? 0 : stats?.offer     ?? 0} label="Offer"     color="#10B981"/>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#E2E8F0', margin: '0 2px' }}/>
-        <StatPill value={loading ? 0 : stats?.rejected  ?? 0} label="Rejected"  color="#EF4444"/>
+      <div style={{ padding: '0 14px 14px' }}>
+        <div style={{
+          background: 'rgba(255,255,255,0.08)',
+          border: '1px solid rgba(255,255,255,0.12)',
+          borderRadius: 12,
+          display: 'flex', alignItems: 'center',
+          padding: '10px 12px',
+        }}>
+          <StatPill value={loading ? 0 : stats?.applied   ?? 0} label="Applied"   color="#a78bfa"/>
+          <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }}/>
+          <StatPill value={loading ? 0 : stats?.interview ?? 0} label="Interview" color="#F59E0B"/>
+          <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }}/>
+          <StatPill value={loading ? 0 : stats?.offer     ?? 0} label="Offer"     color="#10B981"/>
+          <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,0.12)', margin: '0 2px' }}/>
+          <StatPill value={loading ? 0 : stats?.rejected  ?? 0} label="Rejected"  color="#EF4444"/>
+        </div>
       </div>
 
       {/* ── Recent applications ── */}
-      <div style={{ padding: '12px 14px 6px' }}>
+      <div style={{ padding: '0 14px 6px' }}>
         <div style={{
-          fontSize: '0.65rem', fontWeight: 700, color: '#94A3B8',
+          fontSize: '0.65rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)',
           textTransform: 'uppercase', letterSpacing: '0.7px', marginBottom: 8,
         }}>
           Recent
         </div>
 
         {loading && (
-          <div style={{ padding: '14px 0', textAlign: 'center', color: '#94A3B8', fontSize: '0.82rem' }}>
+          <div style={{ padding: '14px 0', textAlign: 'center', color: 'rgba(255,255,255,0.4)', fontSize: '0.82rem' }}>
             Loading…
           </div>
         )}
 
         {!loading && recent.length === 0 && (
           <div style={{
-            padding: '14px 12px', background: 'white', borderRadius: 10,
-            border: '1px solid #E2E8F0', textAlign: 'center',
-            color: '#94A3B8', fontSize: '0.78rem', lineHeight: 1.5,
+            padding: '14px 12px',
+            background: 'rgba(255,255,255,0.07)', borderRadius: 10,
+            border: '1px solid rgba(255,255,255,0.10)',
+            textAlign: 'center',
+            color: 'rgba(255,255,255,0.45)', fontSize: '0.78rem', lineHeight: 1.5,
           }}>
             No applications yet.<br/>
             Browse LinkedIn jobs and start applying!
@@ -228,7 +229,7 @@ export default function App() {
             flex: 1, padding: '10px 0', borderRadius: 10, border: 'none',
             background: '#7d54ff', color: 'white',
             fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer',
-            boxShadow: '0 2px 8px rgba(125,84,255,0.30)',
+            boxShadow: '0 2px 12px rgba(125,84,255,0.45)',
           }}
         >
           Open Dashboard
@@ -237,8 +238,9 @@ export default function App() {
           onClick={openLinkedIn}
           style={{
             flex: 1, padding: '10px 0', borderRadius: 10,
-            border: '1.5px solid #E2E8F0', background: 'white',
-            color: '#7d54ff', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer',
+            background: 'rgba(255,255,255,0.10)',
+            border: '1.5px solid rgba(255,255,255,0.18)',
+            color: 'rgba(255,255,255,0.9)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer',
           }}
         >
           Browse Jobs

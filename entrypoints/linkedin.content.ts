@@ -7,7 +7,10 @@ import { extractJobDetails, extractJobDetailsWithFallback } from '../src/scraper
 import { loadCachedSelectors } from '../src/scrapers/linkedin/remoteSelectors';
 import { mountInlinePrompt, mountSavePrompt } from '../src/scrapers/linkedin/savePrompt';
 import type { SavePromptHandle } from '../src/scrapers/linkedin/savePrompt';
+import { fillLinkedInEasyApplyStep } from '../src/scrapers/formFill/portals/linkedin';
 import * as settingsRepo from '../src/db/repositories/settings';
+import * as userProfileRepo from '../src/db/repositories/userProfile';
+import type { UserProfile } from '../src/db/schema';
 import type { AIConfig, AIProvider, AITier } from '../src/ai/types';
 
 void loadCachedSelectors();
@@ -35,6 +38,10 @@ export default defineContentScript({
 
     let currentJobId: string | null = null;
     let activePrompt: SavePromptHandle | null = null;
+    let cachedProfile: UserProfile | undefined;
+
+    // Load profile once; keep it in memory for the session.
+    void userProfileRepo.get().then((p) => { cachedProfile = p; });
 
     // ── inject inline banner inside the Easy Apply modal ──────────────────────
     function tryInjectModal() {
@@ -54,8 +61,11 @@ export default defineContentScript({
       const details = extractJobDetails(jobId);
       const onSave = () => void browser.runtime.sendMessage({ type: 'EASY_APPLY_SUCCESS', payload: details });
       const onDismiss = () => { activePrompt = null; };
+      const onFill = cachedProfile
+        ? () => fillLinkedInEasyApplyStep(modal, cachedProfile!)
+        : undefined;
 
-      activePrompt = mountInlinePrompt(modal, details, onSave, onDismiss);
+      activePrompt = mountInlinePrompt(modal, details, onSave, onDismiss, onFill);
 
       // If DOM extraction returned nothing, try AI enrichment in background.
       if (!details.company && !details.role) {

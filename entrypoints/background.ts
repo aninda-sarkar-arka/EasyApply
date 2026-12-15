@@ -1,5 +1,6 @@
 import * as applicationsRepo from '../src/db/repositories/applications';
 import type { ExtractedJob } from '../src/scrapers/linkedin/extractor';
+import type { PortalJob } from '../src/scrapers/portals/index';
 import { refreshRemoteSelectors } from '../src/scrapers/linkedin/remoteSelectors';
 
 interface EasyApplyMessage {
@@ -7,19 +8,36 @@ interface EasyApplyMessage {
   payload: ExtractedJob;
 }
 
+interface PortalApplyMessage {
+  type: 'PORTAL_APPLY_SUCCESS';
+  payload: PortalJob & { portal: string };
+}
+
+type KnownMessage = EasyApplyMessage | PortalApplyMessage;
+
 export default defineBackground(() => {
   // Refresh the remote selector config once on startup (fails silently).
   void refreshRemoteSelectors();
 
   browser.runtime.onMessage.addListener(
     (message, _sender, sendResponse) => {
-      if (!isEasyApplyMessage(message)) return false;
+      const msg = message as Record<string, unknown>;
 
-      handleEasyApplySuccess(message.payload)
-        .then(() => sendResponse({ ok: true }))
-        .catch((err: unknown) => sendResponse({ ok: false, error: String(err) }));
+      if (msg['type'] === 'EASY_APPLY_SUCCESS') {
+        handleEasyApplySuccess((message as EasyApplyMessage).payload)
+          .then(() => sendResponse({ ok: true }))
+          .catch((err: unknown) => sendResponse({ ok: false, error: String(err) }));
+        return true;
+      }
 
-      return true; // keep message channel open for async response
+      if (msg['type'] === 'PORTAL_APPLY_SUCCESS') {
+        handlePortalApplySuccess((message as PortalApplyMessage).payload)
+          .then(() => sendResponse({ ok: true }))
+          .catch((err: unknown) => sendResponse({ ok: false, error: String(err) }));
+        return true;
+      }
+
+      return false;
     },
   );
 });
@@ -43,10 +61,32 @@ async function handleEasyApplySuccess(job: ExtractedJob): Promise<void> {
   });
 }
 
-function isEasyApplyMessage(msg: unknown): msg is EasyApplyMessage {
-  return (
-    typeof msg === 'object' &&
-    msg !== null &&
-    (msg as Record<string, unknown>)['type'] === 'EASY_APPLY_SUCCESS'
-  );
+async function handlePortalApplySuccess(
+  job: PortalJob & { portal: string },
+): Promise<void> {
+  // Dedup: if we already tracked this portal job ID, skip.
+  if (job.portalJobId) {
+    const all = await applicationsRepo.getAll();
+    const dup = all.find(
+      (a) => a.jobLink === job.jobLink || (job.portalJobId && a.notes?.includes(job.portalJobId)),
+    );
+    if (dup) return;
+  }
+
+  const now = new Date().toISOString();
+  await applicationsRepo.create({
+    company: job.company || 'Unknown',
+    role: job.role || 'Unknown',
+    jobLink: job.jobLink,
+    jobDescription: job.jobDescription ?? undefined,
+    status: 'applied',
+    appliedDate: now,
+    activityLog: [{ action: `Applied via ${job.portal}`, timestamp: now }],
+    interviewNotes: [],
+    // Store portal job ID in notes for dedup on future saves
+    notes: job.portalJobId ? `portalJobId:${job.portalJobId}` : undefined,
+  });
 }
+
+// Keep the type export for external type-checks
+export type { KnownMessage };

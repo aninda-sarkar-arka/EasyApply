@@ -38,5 +38,13 @@
     "Application submitted",
     "application was sent to",
     "You applied"
+  ],
+  "jobDescription": [
+    "#job-details",
+    ".jobs-description-content__text",
+    ".jobs-description__content",
+    ".job-view-layout article",
+    "[class*=\"jobs-description-content\"]",
+    "[class*=\"jobs-description\"]"
   ]
 }

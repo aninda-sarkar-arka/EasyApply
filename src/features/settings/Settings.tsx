@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { exportToJson, importFromJson } from '../../lib/export';
 import { validateKey } from '../../ai/index';
 import type { AIProvider, AITier } from '../../ai/types';
 import * as settingsRepo from '../../db/repositories/settings';
+import * as userProfileRepo from '../../db/repositories/userProfile';
+import type { UserProfile, EducationEntry, ExperienceEntry } from '../../db/schema';
 import { useUserCv } from '../../hooks/useUserCv';
 import { useFileUpload } from '../../hooks/useFileUpload';
 
@@ -20,6 +22,268 @@ const TIERS: { value: AITier; label: string; description: string }[] = [
 interface ImportResult {
   ok: boolean;
   message: string;
+}
+
+function emptyEdu(): EducationEntry {
+  return { institution: '', degree: '', field: '', startYear: '', endYear: '' };
+}
+function emptyExp(): ExperienceEntry {
+  return { company: '', title: '', startDate: '', endDate: '', current: false, description: '' };
+}
+
+function ProfileEditor() {
+  const [profile, setProfile] = useState<Omit<UserProfile, 'key'>>(userProfileRepo.emptyProfile());
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    void userProfileRepo.get().then((p) => {
+      if (p) setProfile(p);
+      setLoaded(true);
+    });
+  }, []);
+
+  const set = useCallback(<K extends keyof typeof profile>(key: K, value: typeof profile[K]) => {
+    setProfile((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setResult(null);
+    try {
+      await userProfileRepo.save(profile);
+      setResult({ ok: true, message: 'Profile saved. AI form-fill will use it on job applications.' });
+    } catch {
+      setResult({ ok: false, message: 'Failed to save profile.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClear = async () => {
+    if (!window.confirm('Delete your saved profile? This cannot be undone.')) return;
+    await userProfileRepo.clear();
+    setProfile(userProfileRepo.emptyProfile());
+    setResult({ ok: true, message: 'Profile cleared.' });
+  };
+
+  const addEdu = () => set('education', [...profile.education, emptyEdu()]);
+  const removeEdu = (i: number) => set('education', profile.education.filter((_, idx) => idx !== i));
+  const updateEdu = (i: number, field: keyof EducationEntry, value: string) => {
+    const updated = profile.education.map((e, idx) => idx === i ? { ...e, [field]: value } : e);
+    set('education', updated);
+  };
+
+  const addExp = () => set('experience', [...profile.experience, emptyExp()]);
+  const removeExp = (i: number) => set('experience', profile.experience.filter((_, idx) => idx !== i));
+  const updateExp = (i: number, field: keyof ExperienceEntry, value: string | boolean) => {
+    const updated = profile.experience.map((e, idx) => idx === i ? { ...e, [field]: value } : e);
+    set('experience', updated);
+  };
+
+  if (!loaded) return null;
+
+  return (
+    <section className="panel" style={{ marginBottom: '1.5rem' }}>
+      <div className="panel-title">
+        <h2>My Profile</h2>
+      </div>
+      <p className="muted" style={{ marginBottom: '1.25rem' }}>
+        Save your contact details once. The extension uses them to auto-fill job application forms on LinkedIn Easy Apply, Greenhouse, and Lever.
+      </p>
+
+      <div className="form-stack">
+        {/* Personal info */}
+        <div className="form-row">
+          <div className="form-group">
+            <label>First name</label>
+            <input value={profile.firstName} onChange={(e) => set('firstName', e.target.value)} placeholder="Jane" />
+          </div>
+          <div className="form-group">
+            <label>Last name</label>
+            <input value={profile.lastName} onChange={(e) => set('lastName', e.target.value)} placeholder="Smith" />
+          </div>
+        </div>
+        <div className="form-row">
+          <div className="form-group">
+            <label>Email</label>
+            <input type="email" value={profile.email} onChange={(e) => set('email', e.target.value)} placeholder="jane@example.com" />
+          </div>
+          <div className="form-group">
+            <label>Phone</label>
+            <input type="tel" value={profile.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+1 555 000 0000" />
+          </div>
+        </div>
+
+        {/* Location */}
+        <div className="form-group">
+          <label>Street address</label>
+          <input value={profile.address} onChange={(e) => set('address', e.target.value)} placeholder="123 Main St" />
+        </div>
+        <div className="form-row">
+          <div className="form-group">
+            <label>City</label>
+            <input value={profile.city} onChange={(e) => set('city', e.target.value)} placeholder="San Francisco" />
+          </div>
+          <div className="form-group">
+            <label>Country</label>
+            <input value={profile.country} onChange={(e) => set('country', e.target.value)} placeholder="United States" />
+          </div>
+        </div>
+
+        {/* Links */}
+        <div className="form-row">
+          <div className="form-group">
+            <label>LinkedIn URL</label>
+            <input value={profile.linkedinUrl} onChange={(e) => set('linkedinUrl', e.target.value)} placeholder="https://linkedin.com/in/jane" />
+          </div>
+          <div className="form-group">
+            <label>GitHub</label>
+            <input value={profile.github} onChange={(e) => set('github', e.target.value)} placeholder="https://github.com/jane" />
+          </div>
+        </div>
+        <div className="form-group">
+          <label>Personal website / portfolio</label>
+          <input value={profile.website} onChange={(e) => set('website', e.target.value)} placeholder="https://jane.dev" />
+        </div>
+
+        {/* Summary */}
+        <div className="form-group">
+          <label>Summary / cover letter boilerplate</label>
+          <textarea
+            rows={4}
+            value={profile.summary}
+            onChange={(e) => set('summary', e.target.value)}
+            placeholder="A short professional summary used to pre-fill cover letter and summary fields…"
+          />
+        </div>
+
+        {/* Skills */}
+        <div className="form-group">
+          <label>Skills <span className="muted" style={{ fontWeight: 400 }}>(comma-separated)</span></label>
+          <input
+            value={profile.skills.join(', ')}
+            onChange={(e) => set('skills', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
+            placeholder="TypeScript, React, Node.js, SQL"
+          />
+        </div>
+
+        {/* Education */}
+        <div>
+          <div className="list-card-header" style={{ marginBottom: '0.5rem' }}>
+            <label style={{ color: '#b1c9e8', fontSize: '0.88rem', fontWeight: 500 }}>Education</label>
+            <button className="copy-btn" onClick={addEdu}>+ Add</button>
+          </div>
+          {profile.education.map((edu, i) => (
+            <div key={i} className="panel" style={{ marginBottom: '0.75rem', padding: '0.9rem 1rem' }}>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Institution</label>
+                  <input value={edu.institution} onChange={(e) => updateEdu(i, 'institution', e.target.value)} placeholder="Stanford University" />
+                </div>
+                <div className="form-group">
+                  <label>Degree</label>
+                  <input value={edu.degree} onChange={(e) => updateEdu(i, 'degree', e.target.value)} placeholder="B.S." />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Field of study</label>
+                  <input value={edu.field} onChange={(e) => updateEdu(i, 'field', e.target.value)} placeholder="Computer Science" />
+                </div>
+                <div className="form-group">
+                  <label>Years</label>
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    <input value={edu.startYear} onChange={(e) => updateEdu(i, 'startYear', e.target.value)} placeholder="2016" style={{ flex: 1 }} />
+                    <span className="muted">–</span>
+                    <input value={edu.endYear} onChange={(e) => updateEdu(i, 'endYear', e.target.value)} placeholder="2020" style={{ flex: 1 }} />
+                  </div>
+                </div>
+              </div>
+              <button className="remove-btn" onClick={() => removeEdu(i)}>Remove</button>
+            </div>
+          ))}
+          {profile.education.length === 0 && (
+            <p className="muted" style={{ fontSize: '0.82rem', margin: '0 0 0.5rem' }}>No education entries yet.</p>
+          )}
+        </div>
+
+        {/* Experience */}
+        <div>
+          <div className="list-card-header" style={{ marginBottom: '0.5rem' }}>
+            <label style={{ color: '#b1c9e8', fontSize: '0.88rem', fontWeight: 500 }}>Experience</label>
+            <button className="copy-btn" onClick={addExp}>+ Add</button>
+          </div>
+          {profile.experience.map((exp, i) => (
+            <div key={i} className="panel" style={{ marginBottom: '0.75rem', padding: '0.9rem 1rem' }}>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Company</label>
+                  <input value={exp.company} onChange={(e) => updateExp(i, 'company', e.target.value)} placeholder="Acme Corp" />
+                </div>
+                <div className="form-group">
+                  <label>Title</label>
+                  <input value={exp.title} onChange={(e) => updateExp(i, 'title', e.target.value)} placeholder="Software Engineer" />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Start date</label>
+                  <input value={exp.startDate} onChange={(e) => updateExp(i, 'startDate', e.target.value)} placeholder="Jan 2021" />
+                </div>
+                <div className="form-group">
+                  <label>End date</label>
+                  <input
+                    value={exp.endDate}
+                    disabled={exp.current}
+                    onChange={(e) => updateExp(i, 'endDate', e.target.value)}
+                    placeholder="Dec 2023"
+                  />
+                </div>
+              </div>
+              <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  id={`exp-current-${i}`}
+                  checked={exp.current}
+                  onChange={(e) => updateExp(i, 'current', e.target.checked)}
+                  style={{ width: 'auto' }}
+                />
+                <label htmlFor={`exp-current-${i}`} style={{ marginBottom: 0 }}>Currently working here</label>
+              </div>
+              <div className="form-group">
+                <label>Description</label>
+                <textarea
+                  rows={3}
+                  value={exp.description}
+                  onChange={(e) => updateExp(i, 'description', e.target.value)}
+                  placeholder="Key responsibilities and achievements…"
+                />
+              </div>
+              <button className="remove-btn" onClick={() => removeExp(i)}>Remove</button>
+            </div>
+          ))}
+          {profile.experience.length === 0 && (
+            <p className="muted" style={{ fontSize: '0.82rem', margin: '0 0 0.5rem' }}>No experience entries yet.</p>
+          )}
+        </div>
+
+        {result && (
+          <div className={`notice${result.ok ? '' : ' error'}`}>{result.message}</div>
+        )}
+
+        <div className="row-actions">
+          <button className="nav-cta" onClick={() => void handleSave()} disabled={saving}>
+            {saving ? 'Saving…' : 'Save Profile'}
+          </button>
+          <button className="nav-cta ghost nav-cta--danger" onClick={() => void handleClear()} style={{ color: '#ffb2b2', borderColor: '#5a2b2b' }}>
+            Clear Profile
+          </button>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function Settings() {
@@ -323,6 +587,9 @@ export default function Settings() {
           </div>
         </div>
       </section>
+
+      {/* My Profile */}
+      <ProfileEditor />
 
       {/* Data backup */}
       <section className="panel">
