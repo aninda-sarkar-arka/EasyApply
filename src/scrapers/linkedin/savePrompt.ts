@@ -1,4 +1,9 @@
-import type { ExtractedJob } from './extractor';
+/** Minimal job info needed to render a save prompt. Compatible with both ExtractedJob and PortalJob. */
+export interface DisplayJob {
+  company: string;
+  role: string;
+  location?: string | null;
+}
 
 function initials(name: string): string {
   return name
@@ -158,7 +163,7 @@ export interface SavePromptHandle {
 }
 
 export function mountSavePrompt(
-  job: ExtractedJob,
+  job: DisplayJob,
   onSave: () => void,
   onDismiss: () => void,
 ): SavePromptHandle {
@@ -358,17 +363,34 @@ const INLINE_CSS = `
     transition: background 0.12s, color 0.12s;
   }
   .dismiss:hover { background: #f3f0ff; color: #333; }
+  .fill-btn {
+    flex-shrink: 0;
+    background: transparent;
+    color: #7c3aed;
+    border: 1.5px solid #c4b5fd;
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .fill-btn:hover { background: #f3f0ff; }
+  .fill-btn:disabled { opacity: 0.5; cursor: default; }
 `;
 
 /**
  * Inject a compact sticky save banner inside the LinkedIn Easy Apply modal.
  * The banner stays visible as the user scrolls through the multi-step form.
+ * Pass `onFill` to show a "Fill form" button that pre-fills fields with the
+ * user's saved profile.
  */
 export function mountInlinePrompt(
   modal: Element,
-  job: ExtractedJob,
+  job: DisplayJob,
   onSave: () => void,
   onDismiss: () => void,
+  onFill?: () => number,
 ): SavePromptHandle {
   const CONTENT_SELECTORS = [
     '.artdeco-modal__content',
@@ -422,6 +444,25 @@ export function mountInlinePrompt(
     info.appendChild(roleEl);
   } else {
     info.appendChild(companyEl);
+  }
+
+  if (onFill) {
+    const fillBtn = document.createElement('button');
+    fillBtn.className = 'fill-btn';
+    fillBtn.textContent = 'Fill form';
+    fillBtn.setAttribute('title', 'Pre-fill this step with your saved profile');
+    fillBtn.addEventListener('click', () => {
+      fillBtn.disabled = true;
+      const count = onFill();
+      fillBtn.textContent = count > 0 ? `Filled ${count} field${count !== 1 ? 's' : ''}` : 'Nothing to fill';
+      setTimeout(() => {
+        if (fillBtn.isConnected) {
+          fillBtn.textContent = 'Fill form';
+          fillBtn.disabled = false;
+        }
+      }, 2000);
+    });
+    bar.appendChild(fillBtn);
   }
 
   const saveBtn = document.createElement('button');
